@@ -150,7 +150,6 @@ private class DynamicPaths {
     val rightArm = Path()
     val helmet = Path()
     val smile = Path()
-    val moonPaint = Paint()
 }
 
 @Composable

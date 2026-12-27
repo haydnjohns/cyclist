@@ -9,6 +9,7 @@ import com.todoapp.voice.contract.TaskOperation
 import com.todoapp.voice.data.TaskRepository
 import com.todoapp.voice.data.VoiceSettingsStore
 import com.todoapp.voice.voice.AudioClipRecorder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -45,7 +46,7 @@ data class TasksUiState(
     val showHelpDialog: Boolean = false,
     val showAppInfoDialog: Boolean = false,
     val apiKey: String = "",
-    val showAiEngineDialog: Boolean = false,
+    val showVoiceSetupDialog: Boolean = false,
     val totalTasksCompleted: Int = 0,
     val appSizeLabel: String = "2.2 MB",
 ) {
@@ -84,6 +85,7 @@ class TasksViewModel(
         const val HOLD_DURATION_MS = 550L
         const val NOTICE_DURATION_MS = 1800L
         const val UNDO_DURATION_MS = 3600L
+        const val MAX_RECORDING_SECONDS = 180
     }
 
     init {
@@ -488,8 +490,8 @@ class TasksViewModel(
 
     // --- Dialogs & Tightened Snackbar ---
 
-    fun openAiEngineDialog() = _uiState.update { it.copy(showAiEngineDialog = true) }
-    fun closeAiEngineDialog() = _uiState.update { it.copy(showAiEngineDialog = false) }
+    fun openVoiceSetupDialog() = _uiState.update { it.copy(showVoiceSetupDialog = true) }
+    fun closeVoiceSetupDialog() = _uiState.update { it.copy(showVoiceSetupDialog = false) }
     fun openAppInfoDialog() = _uiState.update { it.copy(showAppInfoDialog = true) }
     fun closeAppInfoDialog() = _uiState.update { it.copy(showAppInfoDialog = false) }
     fun openHelpDialog() = _uiState.update { it.copy(showHelpDialog = true) }
@@ -497,9 +499,9 @@ class TasksViewModel(
     fun showNotice(message: String) = showSnackbar(message, allowUndo = false)
 
     fun saveApiKey(key: String) {
-        val trimmed = key.trim()
+        val trimmed = VoiceSettingsStore.sanitizeApiKey(key)
         settingsStore.setApiKey(trimmed)
-        _uiState.update { it.copy(apiKey = trimmed, showAiEngineDialog = false) }
+        _uiState.update { it.copy(apiKey = trimmed, showVoiceSetupDialog = false) }
         showSnackbar(
             if (trimmed.isNotEmpty()) "Voice key saved" else "Voice key cleared",
             allowUndo = false,
@@ -552,7 +554,7 @@ class TasksViewModel(
 
     fun openVoiceRecording() {
         if (!_uiState.value.isVoiceConfigured) {
-            _uiState.update { it.copy(showAiEngineDialog = true) }
+            _uiState.update { it.copy(showVoiceSetupDialog = true) }
             showSnackbar("Add a free API key to use voice", allowUndo = false)
             return
         }
@@ -569,7 +571,12 @@ class TasksViewModel(
         recordingTimerJob = viewModelScope.launch {
             while (true) {
                 delay(1000L)
-                _uiState.update { it.copy(recordingSeconds = it.recordingSeconds + 1) }
+                val next = _uiState.value.recordingSeconds + 1
+                if (next >= MAX_RECORDING_SECONDS) {
+                    finishRecording()
+                    break
+                }
+                _uiState.update { it.copy(recordingSeconds = next) }
             }
         }
         val groq = getOrCreateGroq()
@@ -595,48 +602,49 @@ class TasksViewModel(
 
         _uiState.update { it.copy(isProcessingVoice = true) }
         viewModelScope.launch {
-            val current = repository.getSnapshot()
-            val audioBytes = audioRecorderInstance?.stopAndReadBytes()
-            if (audioBytes == null || audioBytes.size < 400) {
+            try {
+                val current = repository.getSnapshot()
+                val audioBytes = audioRecorderInstance?.stopAndReadBytes()
+                if (audioBytes == null || audioBytes.size < 400) {
+                    showSnackbar("No audio captured — try again", allowUndo = false)
+                    return@launch
+                }
+
+                val interpreted = getOrCreateGroq().interpretAudio(apiKey, audioBytes, current)
+
+                if (interpreted.source == "groq-error") {
+                    val note = interpreted.notes.firstOrNull().orEmpty()
+                    val userMsg = when {
+                        note.contains("Invalid Groq API key", ignoreCase = true) ->
+                            "Invalid API key — check ⋮ → Voice setup"
+                        note.contains("rate limit", ignoreCase = true) ->
+                            "Rate limit reached — try again"
+                        note.contains("network", ignoreCase = true) ->
+                            "No internet connection"
+                        else -> note.ifBlank { "Voice request failed — try again" }
+                    }
+                    showSnackbar(userMsg, allowUndo = false)
+                    return@launch
+                }
+
+                if (interpreted.operations.isEmpty()) {
+                    showSnackbar("No task change detected", allowUndo = false)
+                    return@launch
+                }
+
+                applyInterpretedOperations(interpreted.operations)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                showSnackbar("Voice request failed — try again", allowUndo = false)
+            } finally {
                 _uiState.update {
                     it.copy(
                         voiceSheetOpen = false,
                         isProcessingVoice = false,
                     )
                 }
-                showSnackbar("No audio captured — try again", allowUndo = false)
-                return@launch
             }
-
-            val interpreted = getOrCreateGroq().interpretAudio(apiKey, audioBytes, current)
-            _uiState.update {
-                it.copy(
-                    voiceSheetOpen = false,
-                    isProcessingVoice = false,
-                )
-            }
-
-            if (interpreted.source == "groq-error") {
-                val note = interpreted.notes.firstOrNull().orEmpty()
-                val userMsg = when {
-                    note.contains("Invalid Groq API key", ignoreCase = true) ->
-                        "Invalid API key — check ⋮ → Voice setup"
-                    note.contains("rate limit", ignoreCase = true) ->
-                        "Rate limit reached — try again"
-                    note.contains("network", ignoreCase = true) ->
-                        "No internet connection"
-                    else -> note.ifBlank { "Voice request failed — try again" }
-                }
-                showSnackbar(userMsg, allowUndo = false)
-                return@launch
-            }
-
-            if (interpreted.operations.isEmpty()) {
-                showSnackbar("No task change detected", allowUndo = false)
-                return@launch
-            }
-
-            applyInterpretedOperations(interpreted.operations)
         }
     }
 

@@ -2,7 +2,9 @@ package com.todoapp.voice
 
 import com.todoapp.voice.ai.GroqAudioTaskInterpreter
 import com.todoapp.voice.contract.TaskItem
+import com.todoapp.voice.data.VoiceSettingsStore
 import com.todoapp.voice.voice.ScrollingWaveformBuffer
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,5 +84,20 @@ class CloudVoiceAndWaveformTest {
         assertTrue("meta-llama/llama-guard-4-12b" !in picked)
         assertTrue("openai/gpt-oss-20b" in picked)
         assertTrue("openai/gpt-oss-120b" in picked)
+    }
+
+    @Test
+    fun sanitizeApiKey_stripsWhitespaceNewlinesAndControlChars() {
+        val messy = "  abc\n\r\tdef\u0000\u007F 123\u200B  "
+        assertEquals("abcdef123", VoiceSettingsStore.sanitizeApiKey(messy))
+        assertEquals("", VoiceSettingsStore.sanitizeApiKey(" \n\r\t\u0000 "))
+    }
+
+    @Test
+    fun groqInterpreter_returnsErrorForBlankOrControlCharKey() = runBlocking {
+        val interpreter = GroqAudioTaskInterpreter()
+        val result = interpreter.interpretAudio(" \n\r\t\u0000 ", ByteArray(512), sampleTasks)
+        assertEquals("groq-error", result.source)
+        assertTrue(result.operations.isEmpty())
     }
 }

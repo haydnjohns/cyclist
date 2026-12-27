@@ -67,7 +67,7 @@ object TaskContractConstants {
 }
 
 /**
- * Deterministic client-side validator mirroring poc/json_contract.js.
+ * Deterministic client-side JSON contract validator.
  * Strips markdown fences & surrounding prose, enforces strict allowlist,
  * validates taskId membership, sanitizes/truncates titles, and strips extra fields.
  */
@@ -82,6 +82,14 @@ object TaskOperationValidator {
         encodeDefaults = false
     }
 
+    private val EDGE_PUNCT_RE = Regex("""^[\s\-—–,:;.?!]+|[\s\-—–,:;.?!]+$""")
+    private val TRAILING_INSTEAD_RE = Regex("""\s+\binstead\b\s*$""", RegexOption.IGNORE_CASE)
+    private val TRAILING_AFTER_ALL_RE = Regex("""\s+\bafter\s+all\b\s*$""", RegexOption.IGNORE_CASE)
+    private val TRAILING_LIST_RE = Regex("""\s+\b(?:to\s+(?:the|my)\s+list|on\s+(?:the|my)\s+list)\s*$""", RegexOption.IGNORE_CASE)
+    private val EDGE_QUOTES_RE = Regex("""^["']|["']$""")
+    private val MULTI_SPACE_RE = Regex("""\s+""")
+    private val JSON_FENCE_RE = Regex("```json", RegexOption.IGNORE_CASE)
+
     fun cleanTitle(raw: String?): String {
         if (raw == null) return ""
         var t = raw
@@ -89,12 +97,12 @@ object TaskOperationValidator {
             .replace('‘', '\'')
             .replace('“', '"')
             .replace('”', '"')
-            .replace(Regex("""^[\s\-—–,:;.?!]+|[\s\-—–,:;.?!]+$"""), "")
-            .replace(Regex("""\s+\binstead\b\s*$""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s+\bafter\s+all\b\s*$""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s+\b(?:to\s+(?:the|my)\s+list|on\s+(?:the|my)\s+list)\s*$""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""^["']|["']$"""), "")
-            .replace(Regex("""\s+"""), " ")
+            .replace(EDGE_PUNCT_RE, "")
+            .replace(TRAILING_INSTEAD_RE, "")
+            .replace(TRAILING_AFTER_ALL_RE, "")
+            .replace(TRAILING_LIST_RE, "")
+            .replace(EDGE_QUOTES_RE, "")
+            .replace(MULTI_SPACE_RE, " ")
             .trim()
         if (t.isEmpty()) return ""
         if (t.length > TaskContractConstants.MAX_TITLE_LEN) {
@@ -105,7 +113,7 @@ object TaskOperationValidator {
 
     private fun extractJsonObject(raw: String): String? {
         val cleaned = raw
-            .replace(Regex("```json", RegexOption.IGNORE_CASE), "")
+            .replace(JSON_FENCE_RE, "")
             .replace("```", "")
             .trim()
         val start = cleaned.indexOf('{')
@@ -232,12 +240,7 @@ object TaskOperationValidator {
  */
 object TaskOperationApplier {
     fun apply(tasks: List<TaskItem>, operations: List<TaskOperation>): ApplyResult {
-        val active = tasks.filter { !it.completed }.toMutableList()
-        val completed = tasks.filter { it.completed }.toMutableList()
-        val combined = mutableListOf<TaskItem>().apply {
-            addAll(active)
-            addAll(completed)
-        }
+        val combined = tasks.toMutableList()
         val highlights = mutableMapOf<String, String>()
 
         var added = 0

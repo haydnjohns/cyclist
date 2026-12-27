@@ -292,10 +292,5 @@ private fun ProcessingView() {
             color = Color.White,
             trackColor = Color(0x24FFFFFF),
         )
-        Text(
-            text = "Groq LPU · Free tier",
-            color = Color(0xFF8890A0),
-            fontSize = 12.sp,
-        )
     }
 }

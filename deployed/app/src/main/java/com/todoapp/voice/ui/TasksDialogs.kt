@@ -304,7 +304,7 @@ private fun InfoLine(label: String, value: String, palette: SkyPalette) {
 }
 
 @Composable
-fun AiEngineDialog(
+fun VoiceSetupDialog(
     palette: SkyPalette,
     currentKey: String,
     onSave: (String) -> Unit,

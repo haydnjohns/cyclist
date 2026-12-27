@@ -3,6 +3,8 @@ package com.todoapp.voice.ai
 import com.todoapp.voice.contract.InterpretationResult
 import com.todoapp.voice.contract.TaskItem
 import com.todoapp.voice.contract.TaskOperationValidator
+import com.todoapp.voice.data.VoiceSettingsStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -34,6 +36,7 @@ class GroqAudioTaskInterpreter {
         private const val CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
         private const val MODELS_URL = "https://api.groq.com/openai/v1/models"
         private const val STT_MODEL = "whisper-large-v3-turbo"
+        private const val USER_AGENT = "Cyclist/1.0"
         private const val CONNECT_TIMEOUT_MS = 5_000
         private const val READ_TIMEOUT_MS = 8_000
 
@@ -162,7 +165,7 @@ class GroqAudioTaskInterpreter {
         var conn: HttpURLConnection? = null
         try {
             conn = (URL("https://api.groq.com/").openConnection() as HttpURLConnection).apply {
-                setRequestProperty("User-Agent", "TodoApp/1.0")
+                setRequestProperty("User-Agent", USER_AGENT)
                 requestMethod = "HEAD"
                 connectTimeout = 3_000
                 readTimeout = 3_000
@@ -202,21 +205,24 @@ class GroqAudioTaskInterpreter {
         return out.toByteArray()
     }
 
-    private fun transcribeAudio(apiKey: String, audioBytes: ByteArray): Pair<Int, String> {
-        val boundary = "----TodoGroq${System.nanoTime()}"
-        val body = buildMultipartAudio(boundary, audioBytes)
+    private fun executePost(
+        url: String,
+        apiKey: String,
+        contentType: String,
+        bodyBytes: ByteArray,
+    ): Pair<Int, String> {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(STT_URL).openConnection() as HttpURLConnection).apply {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 doOutput = true
                 setRequestProperty("Authorization", "Bearer $apiKey")
-                setRequestProperty("User-Agent", "TodoApp/1.0")
-                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Content-Type", contentType)
             }
-            conn.outputStream.use { it.write(body) }
+            conn.outputStream.use { it.write(bodyBytes) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
@@ -226,27 +232,24 @@ class GroqAudioTaskInterpreter {
         }
     }
 
-    private fun postChat(apiKey: String, body: String): Pair<Int, String> {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL(CHAT_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                doOutput = true
-                setRequestProperty("Authorization", "Bearer $apiKey")
-                setRequestProperty("User-Agent", "TodoApp/1.0")
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            code to text
-        } finally {
-            conn?.disconnect()
-        }
+    private fun transcribeAudio(apiKey: String, audioBytes: ByteArray): Pair<Int, String> {
+        val boundary = "----CyclistGroq${System.nanoTime()}"
+        val body = buildMultipartAudio(boundary, audioBytes)
+        return executePost(
+            url = STT_URL,
+            apiKey = apiKey,
+            contentType = "multipart/form-data; boundary=$boundary",
+            bodyBytes = body,
+        )
     }
+
+    private fun postChat(apiKey: String, body: String): Pair<Int, String> =
+        executePost(
+            url = CHAT_URL,
+            apiKey = apiKey,
+            contentType = "application/json; charset=UTF-8",
+            bodyBytes = body.toByteArray(Charsets.UTF_8),
+        )
 
     private fun discoverFallbackModels(apiKey: String): List<String> {
         var conn: HttpURLConnection? = null
@@ -256,7 +259,7 @@ class GroqAudioTaskInterpreter {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = CONNECT_TIMEOUT_MS
                 setRequestProperty("Authorization", "Bearer $apiKey")
-                setRequestProperty("User-Agent", "TodoApp/1.0")
+                setRequestProperty("User-Agent", USER_AGENT)
             }
             if (conn.responseCode !in 200..299) return emptyList()
             val text = conn.inputStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
@@ -273,7 +276,7 @@ class GroqAudioTaskInterpreter {
         audioBytes: ByteArray,
         currentTasks: List<TaskItem>,
     ): InterpretationResult = withContext(Dispatchers.IO) {
-        val trimmedKey = apiKey.trim()
+        val trimmedKey = VoiceSettingsStore.sanitizeApiKey(apiKey)
         if (trimmedKey.isEmpty()) {
             return@withContext InterpretationResult(
                 operations = emptyList(),
@@ -287,11 +290,20 @@ class GroqAudioTaskInterpreter {
         val sttStart = System.currentTimeMillis()
         val (sttCode, sttText) = try {
             transcribeAudio(trimmedKey, audioBytes)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (ex: IOException) {
             return@withContext InterpretationResult(
                 operations = emptyList(),
                 rawJson = """{"operations":[]}""",
                 notes = listOf("Groq STT network error: ${ex.message ?: ex.javaClass.simpleName}"),
+                source = "groq-error",
+            )
+        } catch (ex: Exception) {
+            return@withContext InterpretationResult(
+                operations = emptyList(),
+                rawJson = """{"operations":[]}""",
+                notes = listOf("Groq STT error: ${ex.message ?: ex.javaClass.simpleName}"),
                 source = "groq-error",
             )
         }
@@ -431,11 +443,20 @@ class GroqAudioTaskInterpreter {
                 notes = listOf("Groq error (HTTP $lastStatus)$suffix · Heard: \"$transcript\""),
                 source = "groq-error",
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (ex: IOException) {
             InterpretationResult(
                 operations = emptyList(),
                 rawJson = """{"operations":[]}""",
                 notes = listOf("Groq LLM network error: ${ex.message ?: ex.javaClass.simpleName}"),
+                source = "groq-error",
+            )
+        } catch (ex: Exception) {
+            InterpretationResult(
+                operations = emptyList(),
+                rawJson = """{"operations":[]}""",
+                notes = listOf("Groq LLM error: ${ex.message ?: ex.javaClass.simpleName}"),
                 source = "groq-error",
             )
         }

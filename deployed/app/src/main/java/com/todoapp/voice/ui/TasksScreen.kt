@@ -93,6 +93,9 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.todoapp.voice.contract.TaskItem
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -136,8 +139,8 @@ fun TasksScreen(
     onConfirmDeleteAll: () -> Unit,
     onOpenHelpDialog: () -> Unit,
     onCloseHelpDialog: () -> Unit,
-    onOpenAiEngineDialog: () -> Unit,
-    onCloseAiEngineDialog: () -> Unit,
+    onOpenVoiceSetupDialog: () -> Unit,
+    onCloseVoiceSetupDialog: () -> Unit,
     onOpenAppInfoDialog: () -> Unit,
     onCloseAppInfoDialog: () -> Unit,
     onSaveApiKey: (String) -> Unit,
@@ -152,6 +155,21 @@ fun TasksScreen(
         val prev = currentView.keepScreenOn
         currentView.keepScreenOn = state.voiceSheetOpen
         onDispose { currentView.keepScreenOn = prev }
+    }
+
+    // Release microphone immediately if the app moves to background while recording
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentVoiceOpen by rememberUpdatedState(state.voiceSheetOpen)
+    val currentProcessing by rememberUpdatedState(state.isProcessingVoice)
+    val currentCancelVoice by rememberUpdatedState(onCancelVoice)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && currentVoiceOpen && !currentProcessing) {
+                currentCancelVoice()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val listState = rememberLazyListState()
@@ -265,7 +283,7 @@ fun TasksScreen(
                             leadingIcon = { Icon(AppIcons.Tune, null, tint = palette.textPrimary) },
                             onClick = {
                                 menuExpanded = false
-                                onOpenAiEngineDialog()
+                                onOpenVoiceSetupDialog()
                             },
                         )
                         DropdownMenuItem(
@@ -561,13 +579,13 @@ fun TasksScreen(
         if (state.showHelpDialog) {
             HelpDialog(palette = palette, onDismiss = onCloseHelpDialog)
         }
-        if (state.showAiEngineDialog) {
-            AiEngineDialog(
+        if (state.showVoiceSetupDialog) {
+            VoiceSetupDialog(
                 palette = palette,
                 currentKey = state.apiKey,
                 onSave = onSaveApiKey,
                 onClearKey = { onSaveApiKey("") },
-                onDismiss = onCloseAiEngineDialog,
+                onDismiss = onCloseVoiceSetupDialog,
             )
         }
         if (state.showAppInfoDialog) {

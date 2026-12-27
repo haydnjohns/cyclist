@@ -46,7 +46,7 @@ object ScrollingWaveformBuffer {
 }
 
 /**
- * Lightweight mono AAC voice clip recorder for Groq Whisper (.m4a) & Gemini (.aac).
+ * Lightweight mono AAC voice clip recorder for Groq Whisper (.m4a).
  * Streams live amplitude into a scrolling right-to-left 48-bar studio waveform.
  */
 class AudioClipRecorder(
@@ -62,7 +62,7 @@ class AudioClipRecorder(
     private var ampJob: Job? = null
 
     fun startRecording(onFatalError: (String) -> Unit) {
-        stopAndReleaseInternal(deleteFile = true)
+        stopRecorderAndTakeFile(deleteFile = true)
         val file = File(context.cacheDir, "voice_clip.m4a")
         if (file.exists()) file.delete()
 
@@ -106,10 +106,32 @@ class AudioClipRecorder(
     }
 
     suspend fun stopAndReadBytes(): ByteArray? = withContext(Dispatchers.IO) {
-        val mr = recorder
-        val file = outputFile
+        val file = stopRecorderAndTakeFile(deleteFile = false) ?: return@withContext null
+        if (!file.exists()) return@withContext null
+        return@withContext try {
+            val bytes = file.readBytes()
+            if (bytes.isEmpty()) null else bytes
+        } catch (_: Exception) {
+            null
+        } finally {
+            file.delete()
+        }
+    }
+
+    fun cancel() {
+        stopRecorderAndTakeFile(deleteFile = true)
+    }
+
+    fun release() {
+        stopRecorderAndTakeFile(deleteFile = true)
+        scope.cancel()
+    }
+
+    private fun stopRecorderAndTakeFile(deleteFile: Boolean): File? {
         ampJob?.cancel()
         ampJob = null
+        val mr = recorder
+        val file = outputFile
         recorder = null
         outputFile = null
         _waveformLevels.value = ScrollingWaveformBuffer.baseline()
@@ -125,48 +147,10 @@ class AudioClipRecorder(
             } catch (_: Exception) {
             }
         }
-
-        if (file == null || !file.exists()) return@withContext null
-        return@withContext try {
-            val bytes = file.readBytes()
-            if (bytes.isEmpty()) null else bytes
-        } catch (_: Exception) {
-            null
-        } finally {
-            file.delete()
-        }
-    }
-
-    fun cancel() {
-        stopAndReleaseInternal(deleteFile = true)
-    }
-
-    fun release() {
-        stopAndReleaseInternal(deleteFile = true)
-        scope.cancel()
-    }
-
-    private fun stopAndReleaseInternal(deleteFile: Boolean) {
-        ampJob?.cancel()
-        ampJob = null
-        val mr = recorder
-        val file = outputFile
-        recorder = null
-        outputFile = null
-        _waveformLevels.value = ScrollingWaveformBuffer.baseline()
-
-        if (mr != null) {
-            try {
-                mr.stop()
-            } catch (_: Exception) {
-            }
-            try {
-                mr.release()
-            } catch (_: Exception) {
-            }
-        }
         if (deleteFile && file != null && file.exists()) {
             file.delete()
+            return null
         }
+        return file
     }
 }
