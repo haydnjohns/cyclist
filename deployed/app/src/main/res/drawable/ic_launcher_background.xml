@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Warm graduated sunset sky (matches I-B finalist) -->
+    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="108"
+                android:startX="54"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#E69F93" android:offset="0.0" />
+                <item android:color="#F5CBB5" android:offset="0.56" />
+                <item android:color="#FDE6D2" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 3-colour cresting hill (I1 palette + subtle T3 dark layer shadows, NO white edges) -->
+    <path
+        android:fillColor="#E6887C"
+        android:pathData="M0,76.8 Q54,66.53 108,76.8 L108,108 L0,108 Z" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,84.5 Q54,75.0 108,84.5"
+        android:strokeWidth="2.4"
+        android:strokeColor="#16000000" />
+    <path
+        android:fillColor="#D27688"
+        android:pathData="M0,84.5 Q54,75.0 108,84.5 L108,108 L0,108 Z" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,92.5 Q54,84.0 108,92.5"
+        android:strokeWidth="2.4"
+        android:strokeColor="#18000000" />
+    <path
+        android:fillColor="#9E6C90"
+        android:pathData="M0,92.5 Q54,84.0 108,92.5 L108,108 L0,108 Z" />
+</vector>

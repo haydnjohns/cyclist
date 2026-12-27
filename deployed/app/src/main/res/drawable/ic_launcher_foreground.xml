@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Tire contact shadows resting flush on cresting hill at y=72.26 -->
+    <path
+        android:fillColor="#38281216"
+        android:pathData="M30.6,72.3 A5.0,1.05 0 1,0 40.6,72.3 A5.0,1.05 0 1,0 30.6,72.3 Z" />
+    <path
+        android:fillColor="#38281216"
+        android:pathData="M67.4,72.3 A5.0,1.05 0 1,0 77.4,72.3 A5.0,1.05 0 1,0 67.4,72.3 Z" />
+
+    <!-- Dead-centered level red road bike (scaled 0.80 inside 72dp Pixel safe zone) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.80"
+        android:scaleY="0.80"
+        android:translateY="0.5">
+
+        <!-- Wheels -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M17,60 A14,14 0 1,0 45,60 A14,14 0 1,0 17,60 Z"
+            android:strokeWidth="4.4"
+            android:strokeColor="#262930" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M20.2,60 A10.8,10.8 0 1,0 41.8,60 A10.8,10.8 0 1,0 20.2,60 Z"
+            android:strokeWidth="1.8"
+            android:strokeColor="#DC322A" />
+
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M63,60 A14,14 0 1,0 91,60 A14,14 0 1,0 63,60 Z"
+            android:strokeWidth="4.4"
+            android:strokeColor="#262930" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M66.2,60 A10.8,10.8 0 1,0 87.8,60 A10.8,10.8 0 1,0 66.2,60 Z"
+            android:strokeWidth="1.8"
+            android:strokeColor="#DC322A" />
+
+        <!-- Hubs -->
+        <path
+            android:fillColor="#DC322A"
+            android:pathData="M28.8,60 A2.2,2.2 0 1,0 33.2,60 A2.2,2.2 0 1,0 28.8,60 Z" />
+        <path
+            android:fillColor="#DC322A"
+            android:pathData="M74.8,60 A2.2,2.2 0 1,0 79.2,60 A2.2,2.2 0 1,0 74.8,60 Z" />
+
+        <!-- Frame & drop handlebars -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M31,60 L51,60 L69,40 L43,40 Z M51,60 L40,33 M69,40 L77,60 M69,40 L68,35 L74,35 C79,35 79,44 74,44"
+            android:strokeWidth="4.2"
+            android:strokeColor="#DC322A"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- Saddle & crankset -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M34,33 L46,33"
+            android:strokeWidth="4.2"
+            android:strokeColor="#262930"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#262930"
+            android:pathData="M46.8,60 A4.2,4.2 0 1,0 55.2,60 A4.2,4.2 0 1,0 46.8,60 Z" />
+    </group>
+</vector>

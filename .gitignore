@@ -1,0 +1,20 @@
+# Ignore all development / prototype files
+dev/
+
+# Ignore secrets, API keys, and local environment configs
+.groq_key
+*.key
+.env
+.env.*
+**/local.properties
+*.keystore
+*.jks
+
+# Ignore Android / Gradle build outputs and caches (keep deployed/release/*.apk)
+deployed/.gradle/
+deployed/.kotlin/
+deployed/build/
+deployed/app/build/
+deployed/.idea/
+*.iml
+.DS_Store
